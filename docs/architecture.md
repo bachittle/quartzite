@@ -60,7 +60,9 @@ Folders and zips both satisfy `fs.FS`, so they share one serving path. Each
 bundle gets a URL prefix of its own, which is why relative `<script src>` and
 `fetch()` inside a bundle resolve the way its author expected. A directory is a
 bundle when it contains `index.html` (or `index.htm` / `main.html` / `app.html`);
-otherwise it is just a namespace. A bundle's `meta.json` holds its title, tags,
+otherwise it is just a namespace. Entries starting with `.` or `_` are working
+space, not documents — an agent's `_loop/` of scripts and scratch output can sit
+beside the shards it builds without each file becoming one. A bundle's `meta.json` holds its title, tags,
 description and entry point.
 
 Quartzite **serves** bundles, it does not build them. No npm, no bundler —
