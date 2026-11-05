@@ -213,6 +213,7 @@ dl { margin: 0; }
 /* ---------- document list ---------- */
 
 .doclist { display: flex; flex-direction: column; gap: 1px; margin-top: 12px; }
+.recent-more { display: flex; gap: 8px; margin-top: 10px; }
 .doc-row {
   display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
   padding: var(--pad-row-y) var(--pad-row-x); background: var(--row-fill);

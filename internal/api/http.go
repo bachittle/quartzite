@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -152,6 +153,11 @@ func (s *Service) handleListDocs(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		out = append(out, d)
+	}
+	// sort=modified orders newest first before the limit applies, so "the N
+	// most recent" is exact rather than "the most recent of the first N".
+	if q.Get("sort") == "modified" {
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Modified.After(out[j].Modified) })
 	}
 	total := len(out)
 	if len(out) > limit {

@@ -175,13 +175,23 @@ async function renderHome() {
       <h1>Recently modified</h1>
     </div>
     <div class="doclist" id="recent"></div>
+    <div class="recent-more">
+      <button class="btn" id="recent-more" hidden>Show more</button>
+      <button class="btn" id="recent-less" hidden>Show less</button>
+    </div>
   `;
+  $('#recent-more').onclick = () => { recentShown += RECENT_STEP; refreshHome(); };
+  $('#recent-less').onclick = () => { recentShown = RECENT_STEP; refreshHome(); };
   await refreshHome();
 }
 
 // Patch values without touching structure. Only the recent list is replaced,
 // and only when its contents actually changed.
 let recentFingerprint = '';
+// How far the recent list is expanded. Module-level so it survives the timer
+// refresh and leaving home and coming back.
+const RECENT_STEP = 10;
+let recentShown = RECENT_STEP;
 
 async function refreshHome() {
   if (!$('[data-field="docs"]')) return;
@@ -194,17 +204,17 @@ async function refreshHome() {
   setField('links', s.links.toLocaleString());
   setField('broken', s.broken.toLocaleString());
 
-  const recent = await api('/api/docs?limit=300');
-  const rows = recent.docs
-    .slice()
-    .sort((a, b) => new Date(b.modified) - new Date(a.modified))
-    .slice(0, 10);
+  const recent = await api(`/api/docs?sort=modified&limit=${recentShown}`);
+  const rows = recent.docs;
   const fp = rows.map((d) => d.id + d.modified).join('|');
   if (fp !== recentFingerprint) {
     recentFingerprint = fp;
     const el = $('#recent');
     if (el) el.innerHTML = rows.map(docRow).join('');
   }
+  const more = $('#recent-more'), less = $('#recent-less');
+  if (more) more.hidden = rows.length >= recent.total;
+  if (less) less.hidden = recentShown <= RECENT_STEP;
 }
 
 function setField(name, value) {

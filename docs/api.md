@@ -8,7 +8,7 @@ listens on `localhost:5003` by default. For how the pieces fit together, see
 
 | method | path | notes |
 |---|---|---|
-| `GET` | `/api/docs` | `?source=store\|vault&kind=&format=&limit=` |
+| `GET` | `/api/docs` | `?source=store\|vault&kind=&format=&limit=&sort=modified` |
 | `POST` | `/api/docs` | `{title, format, content}` or `{title, files:{...}}` for a bundle |
 | `GET` | `/api/docs/{id}` | doc + content + resolved links + backlinks + viewer |
 | `PUT` | `/api/docs/{id}` | `{content, file?}` — `file` targets one file in a bundle |
