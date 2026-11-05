@@ -120,7 +120,7 @@ async function render() {
       markNav('daily');
       await renderDaily(params);
     } else if (path.startsWith('/doc/')) {
-      await renderDoc(path.slice(5));
+      await renderDoc(path.slice(5), params.get('at'));
     } else {
       main.innerHTML = `<div class="empty-state">Nothing here.</div>`;
     }
@@ -719,7 +719,9 @@ function dailyConstellation(el, days, maxSize) {
 
 /* ---------- reader ---------- */
 
-async function renderDoc(id) {
+// `at` is a spot inside the document (?at=… in the route); it reaches the
+// frame as its #fragment so a shard can open straight to that spot.
+async function renderDoc(id, at) {
   const data = await api(`/api/docs/${encodeURIComponent(id)}`);
   const d = data.doc;
   // remembered for the save relay: a document may rewrite its own files
@@ -731,7 +733,7 @@ async function renderDoc(id) {
 
   let viewport;
   if (canEmbed) {
-    const src = useViewer ? data.viewer.url : data.serveUrl;
+    const src = (useViewer ? data.viewer.url : data.serveUrl) + (at && !useViewer ? `#${encodeURIComponent(at)}` : '');
     const via = useViewer
       ? `rendered by <a href="#/doc/${esc(data.viewer.id)}">${esc(data.viewer.title)}</a>`
       : `served from ${esc(d.kind)}`;
@@ -849,7 +851,7 @@ async function renderDoc(id) {
     window.__navWired = true;
     window.addEventListener('message', (ev) => {
       if (ev.data?.type === 'quartzite:navigate' && ev.data.id) {
-        location.hash = `#/doc/${ev.data.id}`;
+        location.hash = `#/doc/${ev.data.id}` + (ev.data.at ? `?at=${encodeURIComponent(ev.data.at)}` : '');
       }
       // Self-persistence: a document may rewrite files in ITS OWN bundle —
       // never another document's. The store is agent-writable by design;

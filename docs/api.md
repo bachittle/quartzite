@@ -84,6 +84,6 @@ parent.postMessage({ type: 'quartzite:ready' }, '*')
 | `quartzite:ready` | document → shell | ask for the target document |
 | `quartzite:doc` | shell → viewer | `{doc, content, links}` |
 | `quartzite:theme` | shell → document | `{name, tokens}` — the current palette, sent on load and on every theme change |
-| `quartzite:navigate` | document → shell | `{id}` — open another document |
+| `quartzite:navigate` | document → shell | `{id, at?}` — open another document; `at` (a spot inside it) becomes the route `#/doc/<id>?at=…` and reaches the document as its URL `#fragment` |
 | `quartzite:save` | document → shell | `{reqId, file, content}` — rewrite a file in the document's *own* bundle (store only, ≤ 256 KB, no `..` or absolute paths) |
 | `quartzite:save:result` | shell → document | `{reqId, ok}` or `{reqId, error}` |
