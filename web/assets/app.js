@@ -120,13 +120,14 @@ async function render() {
       markNav('daily');
       await renderDaily(params);
     } else if (path.startsWith('/doc/')) {
-      await renderDoc(path.slice(5));
+      await renderDoc(path.slice(5), params.get('at'));
     } else {
       main.innerHTML = `<div class="empty-state">Nothing here.</div>`;
     }
   } catch (err) {
     main.innerHTML = `<div class="empty-state">Error: ${esc(err.message)}</div>`;
   }
+  paintPins();
 }
 
 function markNav(route) {
@@ -152,6 +153,11 @@ async function renderHome() {
       <h1>Quartzite</h1>
     </div>
 
+    <section class="home-pins" id="home-pins" hidden>
+      <h2 class="nav-label">Pinned</h2>
+      <div class="pin-cards" data-pin-list></div>
+    </section>
+
     <div class="counts">
       <a class="count" href="#/docs">
         <span class="count-value" data-field="docs">–</span>
@@ -175,13 +181,23 @@ async function renderHome() {
       <h1>Recently modified</h1>
     </div>
     <div class="doclist" id="recent"></div>
+    <div class="recent-more">
+      <button class="btn" id="recent-more" hidden>Show more</button>
+      <button class="btn" id="recent-less" hidden>Show less</button>
+    </div>
   `;
+  $('#recent-more').onclick = () => { recentShown += RECENT_STEP; refreshHome(); };
+  $('#recent-less').onclick = () => { recentShown = RECENT_STEP; refreshHome(); };
   await refreshHome();
 }
 
 // Patch values without touching structure. Only the recent list is replaced,
 // and only when its contents actually changed.
 let recentFingerprint = '';
+// How far the recent list is expanded. Module-level so it survives the timer
+// refresh and leaving home and coming back.
+const RECENT_STEP = 10;
+let recentShown = RECENT_STEP;
 
 async function refreshHome() {
   if (!$('[data-field="docs"]')) return;
@@ -194,17 +210,17 @@ async function refreshHome() {
   setField('links', s.links.toLocaleString());
   setField('broken', s.broken.toLocaleString());
 
-  const recent = await api('/api/docs?limit=300');
-  const rows = recent.docs
-    .slice()
-    .sort((a, b) => new Date(b.modified) - new Date(a.modified))
-    .slice(0, 10);
+  const recent = await api(`/api/docs?sort=modified&limit=${recentShown}`);
+  const rows = recent.docs;
   const fp = rows.map((d) => d.id + d.modified).join('|');
   if (fp !== recentFingerprint) {
     recentFingerprint = fp;
     const el = $('#recent');
     if (el) el.innerHTML = rows.map(docRow).join('');
   }
+  const more = $('#recent-more'), less = $('#recent-less');
+  if (more) more.hidden = rows.length >= recent.total;
+  if (less) less.hidden = recentShown <= RECENT_STEP;
 }
 
 function setField(name, value) {
@@ -397,9 +413,119 @@ function docRow(d) {
       ${d.kind !== 'file' ? `<span class="tag ${esc(d.kind)}">${esc(d.kind)}</span>` : ''}
       <span class="tag">${esc(d.format)}</span>
       <span class="tag ${esc(d.source)}">${esc(d.source)}</span>
+      ${pinButton(d)}
     </span>
   </a>`;
 }
+
+/* ---------- pins ----------
+ *
+ * Kept on the server, like the archive, so they are the same in every browser.
+ * Shown twice: as cards at the top of Home, and in the sidebar on every page.
+ */
+
+let pins = [];
+let draggedPin = null;
+
+const PIN_ICON = `<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M5.5 1.5h5l-.6 5 2.6 2.4v1.3H3.5V8.9l2.6-2.4z"/><path d="M8 10.2v4.3"/></svg>`;
+
+// `label` is for the reader, where there is room for a word.
+function pinButton(d, label = false) {
+  return `<button type="button" class="${label ? 'viewer-btn' : 'pin-btn'}" data-pin="${esc(d.id)}" aria-pressed="${!!d.pinned}">${PIN_ICON}${label ? '<span></span>' : ''}</button>`;
+}
+
+async function loadPins() {
+  pins = (await api('/api/pins')).docs;
+  paintPins();
+}
+
+// Draws whatever is on screen from `pins`. Skipped mid-drag, where the DOM is
+// briefly ahead of the server.
+function paintPins() {
+  if (draggedPin) return;
+  const here = parseRoute().path;
+  const draw = (box, html) => {
+    if (!box) return;
+    box.hidden = !pins.length;
+    const list = $('[data-pin-list]', box);
+    if (list.drawn !== html) { list.innerHTML = html; list.drawn = html; }
+  };
+  draw($('#nav-pins'), pins.map((d) => `
+    <a class="nav-item" draggable="true" data-pin-item="${esc(d.id)}" href="#/doc/${esc(d.id)}" title="${esc(d.title)}">
+      <span class="nav-pin-title">${esc(d.title)}</span></a>`).join(''));
+  draw($('#home-pins'), pins.map((d) => `
+    <a class="pin-card" draggable="true" data-pin-item="${esc(d.id)}" href="#/doc/${esc(d.id)}">
+      <span class="pin-card-head"><span class="doc-title">${esc(d.title)}</span>${pinButton(d)}</span>
+      ${d.excerpt ? `<span class="doc-excerpt">${esc(d.excerpt)}</span>` : ''}</a>`).join(''));
+
+  document.querySelectorAll('#nav-pins .nav-item').forEach((a) =>
+    a.classList.toggle('active', here === `/doc/${a.dataset.pinItem}`));
+  const on = new Set(pins.map((d) => d.id));
+  document.querySelectorAll('[data-pin]').forEach((b) => {
+    const is = on.has(b.dataset.pin);
+    b.setAttribute('aria-pressed', is);
+    b.setAttribute('aria-label', is ? 'Unpin' : 'Pin');
+    b.title = is ? 'Unpin' : 'Pin to Home and the sidebar';
+    const word = $('span', b);
+    if (word) word.textContent = is ? 'Unpin' : 'Pin';
+  });
+}
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-pin]');
+  if (!b) return;
+  e.preventDefault(); // the button sits inside a link in lists
+  b.disabled = true;
+  try {
+    await api(`/api/docs/${encodeURIComponent(b.dataset.pin)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pinned: b.getAttribute('aria-pressed') !== 'true' }),
+    });
+    await loadPins();
+  } catch (err) {
+    b.title = `Not saved: ${err.message}`;
+  } finally { b.disabled = false; }
+});
+
+// Drag to reorder. The dragged pin moves through the list as you go, so what
+// you see when you let go is what gets saved.
+document.addEventListener('dragstart', (e) => {
+  draggedPin = e.target.closest?.('[data-pin-item]') || null;
+  if (!draggedPin) return;
+  e.dataTransfer.effectAllowed = 'move';
+  draggedPin.classList.add('dragging');
+});
+document.addEventListener('dragover', (e) => {
+  const list = draggedPin?.parentElement;
+  if (!list || !list.contains(e.target)) return;
+  e.preventDefault();
+  const over = e.target.closest('[data-pin-item]');
+  if (!over || over === draggedPin) return;
+  const items = [...list.children];
+  if (items.indexOf(draggedPin) < items.indexOf(over)) over.after(draggedPin);
+  else over.before(draggedPin);
+});
+document.addEventListener('drop', async (e) => {
+  const list = draggedPin?.parentElement;
+  if (!list || !list.contains(e.target)) return;
+  e.preventDefault();
+  const ids = [...list.children].map((el) => el.dataset.pinItem);
+  pins.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  await api('/api/pins', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  }).catch(() => {});
+  loadPins().catch(() => {}); // on failure this puts the old order back
+});
+document.addEventListener('dragend', () => {
+  if (!draggedPin) return;
+  draggedPin.classList.remove('dragging');
+  draggedPin = null;
+  document.querySelectorAll('[data-pin-list]').forEach((l) => { l.drawn = null; });
+  paintPins();
+});
 
 async function renderDocs(source) {
   const qs = source ? `?source=${encodeURIComponent(source)}&limit=500` : '?limit=500';
@@ -719,7 +845,9 @@ function dailyConstellation(el, days, maxSize) {
 
 /* ---------- reader ---------- */
 
-async function renderDoc(id) {
+// `at` is a spot inside the document (?at=… in the route); it reaches the
+// frame as its #fragment so a shard can open straight to that spot.
+async function renderDoc(id, at) {
   const data = await api(`/api/docs/${encodeURIComponent(id)}`);
   const d = data.doc;
   // remembered for the save relay: a document may rewrite its own files
@@ -731,7 +859,7 @@ async function renderDoc(id) {
 
   let viewport;
   if (canEmbed) {
-    const src = useViewer ? data.viewer.url : data.serveUrl;
+    const src = (useViewer ? data.viewer.url : data.serveUrl) + (at && !useViewer ? `#${encodeURIComponent(at)}` : '');
     const via = useViewer
       ? `rendered by <a href="#/doc/${esc(data.viewer.id)}">${esc(data.viewer.title)}</a>`
       : `served from ${esc(d.kind)}`;
@@ -778,8 +906,8 @@ async function renderDoc(id) {
             <span class="tag">${relTime(d.modified)}</span>
             ${data.writable ? '' : '<span class="tag vault">read-only</span>'}
             ${d.archived ? '<span class="tag warn-tag">archived</span>' : ''}
-            <button class="viewer-btn" data-archive-toggle
-                    style="margin-left:auto">${d.archived ? 'Restore' : 'Archive'}</button>
+            <span class="doc-actions">${pinButton(d, true)}
+            <button class="viewer-btn" data-archive-toggle>${d.archived ? 'Restore' : 'Archive'}</button></span>
           </div>
         </div>
         ${viewport}
@@ -848,8 +976,9 @@ async function renderDoc(id) {
   if (!window.__navWired) {
     window.__navWired = true;
     window.addEventListener('message', (ev) => {
+      if (!fromDocument(ev)) return;
       if (ev.data?.type === 'quartzite:navigate' && ev.data.id) {
-        location.hash = `#/doc/${ev.data.id}`;
+        location.hash = `#/doc/${ev.data.id}` + (ev.data.at ? `?at=${encodeURIComponent(ev.data.at)}` : '');
       }
       // Self-persistence: a document may rewrite files in ITS OWN bundle —
       // never another document's. The store is agent-writable by design;
@@ -882,6 +1011,18 @@ async function renderDoc(id) {
       }
     });
   }
+}
+
+// Any page that opened this one, or framed it, can post messages here. Only the
+// document in the reader, or a frame somewhere inside it, gets to ask for things.
+function fromDocument(ev) {
+  const frame = $('#frame')?.contentWindow;
+  if (!frame) return false;
+  for (let w = ev.source; w; w = w.parent) {
+    if (w === frame) return true;
+    if (w === w.parent) return false; // reached a top window that is not ours
+  }
+  return false;
 }
 
 /* ---------- fullscreen ----------
@@ -1001,6 +1142,7 @@ function connect() {
   es.onmessage = (ev) => {
     let msg; try { msg = JSON.parse(ev.data); } catch { return; }
     updatePills();
+    loadPins().catch(() => {});
     // Patch in place. Re-rendering the whole view on every server event is
     // what made the page flicker — the user is looking at this screen.
     const route = parseRoute().path;
@@ -1070,4 +1212,5 @@ applyTheme(currentTheme(), { persist: false });
 
 render();
 updatePills();
+loadPins().catch(() => {});
 connect();

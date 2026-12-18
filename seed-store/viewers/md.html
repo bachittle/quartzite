@@ -38,8 +38,9 @@
   ul, ol { margin: 0 0 1em; padding-left: 1.5em; }
   li { margin: .25em 0; }
   blockquote {
-    margin: 0 0 1em; padding: .1em 1em; border-left: 3px solid var(--accent); color: var(--dim);
+    margin: 0 0 1em; padding: .5em 1em; border-left: 3px solid var(--accent); color: var(--dim);
   }
+  blockquote > :last-child { margin-bottom: 0; }
   code {
     font-family: var(--mono); font-size: .875em;
     background: var(--code-bg); padding: .15em .38em; border-radius: calc(var(--radius) / 2);
@@ -152,7 +153,9 @@ function render(md) {
       const quote = [];
       for (; i < lines.length && /^\s*>\s?/.test(lines[i]); i++) quote.push(lines[i].replace(/^\s*>\s?/, ''));
       i--;
-      html += `<blockquote>${inline(quote.join(' '))}</blockquote>`;
+      // A quote holds blocks of its own (paragraphs, lists, nested quotes), so
+      // its body is rendered as markdown rather than flattened into one line.
+      html += `<blockquote>${render(quote.join('\n'))}</blockquote>`;
       continue;
     }
 
