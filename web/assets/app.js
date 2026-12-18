@@ -976,6 +976,7 @@ async function renderDoc(id, at) {
   if (!window.__navWired) {
     window.__navWired = true;
     window.addEventListener('message', (ev) => {
+      if (!fromDocument(ev)) return;
       if (ev.data?.type === 'quartzite:navigate' && ev.data.id) {
         location.hash = `#/doc/${ev.data.id}` + (ev.data.at ? `?at=${encodeURIComponent(ev.data.at)}` : '');
       }
@@ -1010,6 +1011,18 @@ async function renderDoc(id, at) {
       }
     });
   }
+}
+
+// Any page that opened this one, or framed it, can post messages here. Only the
+// document in the reader, or a frame somewhere inside it, gets to ask for things.
+function fromDocument(ev) {
+  const frame = $('#frame')?.contentWindow;
+  if (!frame) return false;
+  for (let w = ev.source; w; w = w.parent) {
+    if (w === frame) return true;
+    if (w === w.parent) return false; // reached a top window that is not ours
+  }
+  return false;
 }
 
 /* ---------- fullscreen ----------

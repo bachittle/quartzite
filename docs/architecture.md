@@ -25,11 +25,11 @@ works from minute one. No vault is a valid configuration: the server runs with
 the store alone.
 
 ```
-./quartzite -addr :5003 -store ~/quartzite-store -vault ~/notes
+./quartzite -addr 127.0.0.1:5003 -store ~/quartzite-store -vault ~/notes
 QUARTZITE_STORE=~/quartzite-store ./quartzite    # env vars work too; flags win
 ```
 
-Other flags: `-addr` / `QUARTZITE_ADDR` (default `:5003`), `-web` (the shell's
+Other flags: `-addr` / `QUARTZITE_ADDR` (default `127.0.0.1:5003`), `-web` (the shell's
 static files, default `./web`), `-watch` (rescan interval, default `3s`; `0`
 disables).
 

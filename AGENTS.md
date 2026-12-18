@@ -51,8 +51,8 @@ store.
 - Build: `go build -o quartzite ./cmd/quartzite`. Check: `go vet ./...`.
 - Run against a scratch store, never the repo: `./quartzite -store "$(mktemp -d)/store"`.
   The store path must not exist yet if you want it seeded.
-- There is no test suite yet. Verify changes by building and exercising the
-  running server with `curl` or the browser.
+- `go test ./...` covers the store and who may call the API. The shell has no
+  tests: verify it by exercising the running server in a browser.
 - Nothing may write to the vault. There is no code path that opens a vault
   file for writing; keep it that way.
 - Commit messages: `Area: what changed` (e.g. `Shell: …`, `Docs: …`,

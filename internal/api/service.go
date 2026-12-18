@@ -20,6 +20,7 @@ type Service struct {
 	Pins    *store.Pins
 	Metrics *metrics.Collector
 	Hub     *Hub
+	Access  Access // set before Routes
 
 	vaultRoot string
 

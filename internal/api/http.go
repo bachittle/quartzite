@@ -50,9 +50,9 @@ func (s *Service) Routes(webDir string) http.Handler {
 	// Registered without a method constraint on purpose. "GET /" would restrict
 	// methods while "/api/" restricts path, and Go's mux refuses that pair as
 	// ambiguous — neither pattern dominates the other.
-	mux.Handle("/", http.FileServer(http.Dir(webDir)))
+	mux.Handle("/", shellOnly(http.FileServer(http.Dir(webDir))))
 
-	return s.Metrics.Middleware(noCache(mux))
+	return s.Metrics.Middleware(noCache(s.guard(mux)))
 }
 
 // noCache disables caching everywhere.
@@ -220,8 +220,8 @@ func (s *Service) handleRawDoc(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	ct := contentTypeFor(d.Format)
-	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Type", contentTypeFor(d.Format))
+	w.Header().Set("Content-Security-Policy", shardSandbox)
 	w.Write(b)
 }
 
@@ -459,6 +459,8 @@ func (s *Service) handleServeBundle(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+
+	s.confine(w, d)
 
 	prefix := "/d/" + id + "/"
 	rel := strings.TrimPrefix(r.URL.Path, prefix)

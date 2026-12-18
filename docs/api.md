@@ -29,6 +29,19 @@ Writes only ever touch the store. Vault documents answer 403 to a `PATCH`
 that retitles and to `DELETE`, and 404 to `PUT`. Archiving and pinning work on
 both: that state is kept beside the store, not in the document.
 
+## Who can call it
+
+There is no login, so Quartzite is careful about where requests come from:
+
+- It listens on `127.0.0.1` only. `-addr :5003` opens it to your network, where
+  anyone who can reach it can read and write everything.
+- Requests that another website makes through your browser are refused. Programs
+  such as `curl` and agents are not affected.
+- It answers to IP addresses, `localhost` and local network names. Behind a
+  domain name, start it with `-allow-host notes.example.com`.
+- A document opened at `/d/{id}/` runs in the same sandbox as in the reader. To
+  let one use the API or the microphone there, name it: `-trust artifacts/my-tool`.
+
 ## Examples
 
 Create a note:
