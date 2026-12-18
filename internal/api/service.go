@@ -17,6 +17,7 @@ import (
 type Service struct {
 	Store   *store.Store
 	Archive *store.Archive
+	Pins    *store.Pins
 	Metrics *metrics.Collector
 	Hub     *Hub
 
@@ -36,8 +37,12 @@ func NewService(st *store.Store, vaultRoot string, mc *metrics.Collector) (*Serv
 	if err != nil {
 		return nil, err
 	}
+	pins, err := store.OpenPins(st.Root)
+	if err != nil {
+		return nil, err
+	}
 	s := &Service{
-		Store: st, Archive: arch, Metrics: mc, Hub: NewHub(),
+		Store: st, Archive: arch, Pins: pins, Metrics: mc, Hub: NewHub(),
 		vaultRoot: vaultRoot,
 		byID:      map[string]*model.Doc{},
 	}
@@ -70,6 +75,7 @@ func (s *Service) Reindex() error {
 	st := model.Stats{ByKind: map[string]int{}, ByFormat: map[string]int{}}
 	for _, d := range all {
 		d.Archived = s.Archive.Is(d.ID)
+		d.Pinned = s.Pins.Is(d.ID)
 		byID[d.ID] = d
 		st.Docs++
 		if d.Archived {

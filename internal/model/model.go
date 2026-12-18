@@ -57,6 +57,9 @@ type Doc struct {
 	// Archived hides a document from default views. Held as Quartzite state
 	// beside the store, never written into the document.
 	Archived bool `json:"archived,omitempty"`
+	// Pinned keeps a document within reach, on Home and in the sidebar. Held
+	// beside the store in the same way.
+	Pinned bool `json:"pinned,omitempty"`
 
 	// Links are the raw [[wikilink]] targets found in this document, by title.
 	Links []string `json:"links,omitempty"`

@@ -12,19 +12,22 @@ listens on `localhost:5003` by default. For how the pieces fit together, see
 | `POST` | `/api/docs` | `{title, format, content}` or `{title, files:{...}}` for a bundle |
 | `GET` | `/api/docs/{id}` | doc + content + resolved links + backlinks + viewer |
 | `PUT` | `/api/docs/{id}` | `{content, file?}` — `file` targets one file in a bundle |
-| `PATCH` | `/api/docs/{id}` | `{title}` — retitles and rewrites inbound links |
+| `PATCH` | `/api/docs/{id}` | `{title}` — retitles and rewrites inbound links; `{archived}` hides or restores; `{pinned}` pins or unpins |
 | `DELETE` | `/api/docs/{id}` | store only; vault returns 403 |
 | `GET` | `/api/docs/{id}/raw` | raw bytes |
 | `GET` | `/api/docs/{id}/backlinks` | inbound refs |
+| `GET` | `/api/pins` | pinned documents, in order |
+| `PUT` | `/api/pins` | `{ids}` — reorders the pins; never adds or removes one |
 | `GET` | `/api/search?q=` | title > tag > path > body ranking |
 | `GET` | `/api/stats`, `/api/metrics`, `/api/viewers` | dashboard data |
 | `GET` | `/api/health` | `{status, docs, time}` — is the server up |
 | `POST` | `/api/reindex` | force a rescan |
-| `GET` | `/api/events` | SSE: `doc:created`, `doc:updated`, `doc:renamed`, `doc:deleted`, `index` |
+| `GET` | `/api/events` | SSE: `doc:created`, `doc:updated`, `doc:renamed`, `doc:deleted`, `doc:archived`, `doc:unarchived`, `pins`, `index` |
 | `GET` | `/d/{id}/...` | serve a document and its assets |
 
-Writes only ever touch the store. Vault documents answer 403 to `PATCH` and
-`DELETE`, and 404 to `PUT`.
+Writes only ever touch the store. Vault documents answer 403 to a `PATCH`
+that retitles and to `DELETE`, and 404 to `PUT`. Archiving and pinning work on
+both: that state is kept beside the store, not in the document.
 
 ## Examples
 
