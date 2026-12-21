@@ -41,6 +41,8 @@ There is no login, so Quartzite is careful about where requests come from:
   domain name, start it with `-allow-host notes.example.com`.
 - A document opened at `/d/{id}/` runs in the same sandbox as in the reader. To
   let one use the API or the microphone there, name it: `-trust artifacts/my-tool`.
+- Refused requests are printed where Quartzite is running, with the site that
+  sent them or the name they asked for. Allowed requests are not.
 
 ## Examples
 

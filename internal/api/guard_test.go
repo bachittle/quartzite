@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"log"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -29,6 +31,9 @@ func TestGuard(t *testing.T) {
 	}
 	svc.Access = Access{Hosts: []string{"notes.example.com", ".home.example.org"}, Trusted: []string{"trusted.html"}}
 	app := svc.Routes(t.TempDir())
+	var logged bytes.Buffer
+	log.SetOutput(&logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
 	send := func(method, host, path, body string, headers ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, "http://"+host+path, strings.NewReader(body))
 		for i := 0; i < len(headers); i += 2 {
@@ -44,8 +49,12 @@ func TestGuard(t *testing.T) {
 		"mac-mini:5003": 200, "mac-mini.local:5003": 200, "notes.example.com": 200, "NOTES.example.com.": 200, "a.home.example.org": 200,
 		"evil.example:5003": 403, "localhost.evil.example": 403, "127.0.0.1.evil.example": 403, "evilnotes.example.com": 403, "home.example.org.evil.example": 403,
 	} {
+		logged.Reset()
 		if got := send("GET", host, "/api/health", "").Code; got != want {
 			t.Errorf("Host %s: got %d, want %d", host, got, want)
+		}
+		if said := logged.String(); (want == 403) != strings.Contains(said, host) {
+			t.Errorf("Host %s: logged %q", host, said)
 		}
 	}
 
@@ -63,9 +72,13 @@ func TestGuard(t *testing.T) {
 		{"another app on localhost", 403, []string{"Sec-Fetch-Site", "same-site", "Origin", "http://localhost:3000"}},
 		{"a sandboxed document", 403, []string{"Sec-Fetch-Site", "cross-site", "Origin", "null"}},
 	} {
+		logged.Reset()
 		w := send("POST", "localhost:5003", "/api/docs", strings.Replace(doc, `"x"`, `"`+c.who+`"`, 1), c.headers...)
 		if w.Code != c.want {
 			t.Errorf("creating a document from %s: got %d, want %d: %s", c.who, w.Code, c.want, w.Body)
+		}
+		if said := logged.String(); (c.want == 403) != strings.Contains(said, "refused POST /api/docs from") {
+			t.Errorf("creating a document from %s: logged %q", c.who, said)
 		}
 		if w.Header().Get("Access-Control-Allow-Origin") != "" {
 			t.Errorf("%s: the answer is readable by other origins", c.who)

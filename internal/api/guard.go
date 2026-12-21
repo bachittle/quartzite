@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"slices"
@@ -32,14 +33,19 @@ const shardSandbox = "sandbox allow-scripts allow-forms allow-popups allow-point
 // open in the browser can reach localhost too, so a request has to show it did
 // not come from one of them. Programs such as curl or an agent send none of the
 // headers checked here and are unaffected.
+//
+// Only refusals are logged. Open pages make requests all the time, but a refusal
+// means a site tried something, or the user's own setup needs a flag.
 func (s *Service) guard(next http.Handler) http.Handler {
 	cross := http.NewCrossOriginProtection()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.Access.allowsHost(r.Host) {
+			log.Printf("quartzite: refused %s %.200s: addressed to %.200q", r.Method, r.URL.EscapedPath(), r.Host)
 			writeErr(w, 403, fmt.Sprintf("Quartzite does not answer to the name %q; if that is how you reach it, start it with -allow-host", hostname(r.Host)))
 			return
 		}
 		if cross.Check(r) != nil {
+			log.Printf("quartzite: refused %s %.200s from %.200q", r.Method, r.URL.EscapedPath(), r.Header.Get("Origin"))
 			writeErr(w, 403, "refused: this request came from another website or from inside a document")
 			return
 		}
