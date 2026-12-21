@@ -129,7 +129,10 @@ func (s *Store) Scan() error {
 		}
 		for _, e := range entries {
 			name := e.Name()
-			if strings.HasPrefix(name, ".") || name == metaDir {
+			// Dot- and underscore-prefixed entries are working space, not
+			// shards: an agent loop's scripts, state and scratch output live
+			// beside the shards they build without each becoming one.
+			if strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || name == metaDir {
 				continue
 			}
 			childRel := path.Join(rel, name)

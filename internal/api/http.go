@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +39,9 @@ func (s *Service) Routes(webDir string) http.Handler {
 	mux.HandleFunc("GET /api/docs/{id}/raw", s.handleRawDoc)
 	mux.HandleFunc("GET /api/docs/{id}/backlinks", s.handleBacklinks)
 
+	mux.HandleFunc("GET /api/pins", s.handleListPins)
+	mux.HandleFunc("PUT /api/pins", s.handleOrderPins)
+
 	// Bundle serving. The trailing wildcard is what lets a folder document's
 	// relative <script src> and fetch() resolve exactly as they would on disk.
 	mux.HandleFunc("GET /d/{id}", s.handleServeBundleRoot)
@@ -46,9 +50,9 @@ func (s *Service) Routes(webDir string) http.Handler {
 	// Registered without a method constraint on purpose. "GET /" would restrict
 	// methods while "/api/" restricts path, and Go's mux refuses that pair as
 	// ambiguous — neither pattern dominates the other.
-	mux.Handle("/", http.FileServer(http.Dir(webDir)))
+	mux.Handle("/", shellOnly(http.FileServer(http.Dir(webDir))))
 
-	return s.Metrics.Middleware(noCache(mux))
+	return s.Metrics.Middleware(noCache(s.guard(mux)))
 }
 
 // noCache disables caching everywhere.
@@ -153,6 +157,11 @@ func (s *Service) handleListDocs(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, d)
 	}
+	// sort=modified orders newest first before the limit applies, so "the N
+	// most recent" is exact rather than "the most recent of the first N".
+	if q.Get("sort") == "modified" {
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Modified.After(out[j].Modified) })
+	}
 	total := len(out)
 	if len(out) > limit {
 		out = out[:limit]
@@ -211,8 +220,8 @@ func (s *Service) handleRawDoc(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	ct := contentTypeFor(d.Format)
-	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Content-Type", contentTypeFor(d.Format))
+	w.Header().Set("Content-Security-Policy", shardSandbox)
 	w.Write(b)
 }
 
@@ -297,20 +306,21 @@ func (s *Service) handleUpdateDoc(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, nd)
 }
 
-// handlePatchDoc currently handles retitling, which also rewrites inbound
-// links so a rename cannot silently orphan references.
+// handlePatchDoc handles retitling, which also rewrites inbound links so a
+// rename cannot silently orphan references, plus archiving and pinning.
 func (s *Service) handlePatchDoc(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {
 		Title    *string `json:"title"`
 		Archived *bool   `json:"archived"`
+		Pinned   *bool   `json:"pinned"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 		writeErr(w, 400, "invalid JSON: "+err.Error())
 		return
 	}
-	if body.Title == nil && body.Archived == nil {
-		writeErr(w, 400, "nothing to change: supply title and/or archived")
+	if body.Title == nil && body.Archived == nil && body.Pinned == nil {
+		writeErr(w, 400, "nothing to change: supply title, archived and/or pinned")
 		return
 	}
 
@@ -330,6 +340,15 @@ func (s *Service) handlePatchDoc(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resp["archived"] = *body.Archived
+	}
+
+	// Pinning is the same kind of state, with the same freedom.
+	if body.Pinned != nil {
+		if err := s.Pins.Set(id, *body.Pinned); err != nil {
+			writeErr(w, 500, "could not persist pins: "+err.Error())
+			return
+		}
+		resp["pinned"] = *body.Pinned
 	}
 
 	// Retitling writes to the file, so it remains store-only.
@@ -362,6 +381,9 @@ func (s *Service) handlePatchDoc(w http.ResponseWriter, r *http.Request) {
 	resp["doc"] = nd
 
 	evt := "doc:updated"
+	if body.Pinned != nil && body.Title == nil {
+		evt = "pins" // nothing about the document itself changed
+	}
 	if body.Archived != nil {
 		evt = "doc:archived"
 		if !*body.Archived {
@@ -370,6 +392,38 @@ func (s *Service) handlePatchDoc(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Hub.Publish(Event{Type: evt, Data: nd})
 	writeJSON(w, 200, resp)
+}
+
+// handleListPins returns the pinned documents in the user's order. A pin whose
+// document is archived or missing is skipped here but kept on disk.
+func (s *Service) handleListPins(w http.ResponseWriter, r *http.Request) {
+	docs := []*model.Doc{}
+	for _, id := range s.Pins.IDs() {
+		if d, ok := s.Doc(id); ok && !d.Archived {
+			docs = append(docs, d)
+		}
+	}
+	writeJSON(w, 200, map[string]any{"docs": docs})
+}
+
+func (s *Service) handleOrderPins(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs []string `json:"ids"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
+		writeErr(w, 400, "invalid JSON: "+err.Error())
+		return
+	}
+	if body.IDs == nil {
+		writeErr(w, 400, "supply ids: the pinned documents in their new order")
+		return
+	}
+	if err := s.Pins.Order(body.IDs); err != nil {
+		writeErr(w, 500, "could not persist pins: "+err.Error())
+		return
+	}
+	s.Hub.Publish(Event{Type: "pins"})
+	s.handleListPins(w, r)
 }
 
 func (s *Service) handleDeleteDoc(w http.ResponseWriter, r *http.Request) {
@@ -405,6 +459,8 @@ func (s *Service) handleServeBundle(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+
+	s.confine(w, d)
 
 	prefix := "/d/" + id + "/"
 	rel := strings.TrimPrefix(r.URL.Path, prefix)

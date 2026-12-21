@@ -11,10 +11,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -26,13 +28,18 @@ import (
 func main() {
 	root := defaultRoot()
 
-	addr := flag.String("addr", envOr("QUARTZITE_ADDR", ":5003"), "listen address")
+	addr := flag.String("addr", envOr("QUARTZITE_ADDR", "127.0.0.1:5003"),
+		"listen address; :5003 also lets other devices on your network in, and there is no password")
 	storeDir := flag.String("store", envOr("QUARTZITE_STORE", filepath.Join(root, "store")),
 		"read-write document store; created and seeded if it does not exist yet")
 	vaultDir := flag.String("vault", envOr("QUARTZITE_VAULT", ""),
 		"read-only folder of existing notes (indexed, never written); empty runs store-only")
 	webDir := flag.String("web", filepath.Join(root, "web"), "static frontend directory")
 	watch := flag.Duration("watch", 3*time.Second, "rescan interval; 0 disables")
+	allowHost := flag.String("allow-host", envOr("QUARTZITE_ALLOW_HOST", ""),
+		"comma-separated domain names Quartzite answers to, such as notes.example.com; addresses and local names always work")
+	trust := flag.String("trust", envOr("QUARTZITE_TRUST", ""),
+		"comma-separated store paths of documents that may use the API and microphone when opened raw")
 	flag.Parse()
 
 	if err := seedIfNew(*storeDir, filepath.Join(root, "seed-store")); err != nil {
@@ -49,6 +56,8 @@ func main() {
 	if err != nil {
 		log.Fatalf("quartzite: initial index failed: %v", err)
 	}
+
+	svc.Access = api.Access{Hosts: list(*allowHost), Trusted: list(*trust)}
 
 	stats := svc.Stats()
 	log.Printf("quartzite: indexed %d documents in %.1fms (%d store, %d vault, %d links, %d broken)",
@@ -73,7 +82,11 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("quartzite: listening on http://localhost%s  (store=%s vault=%s)", *addr, *storeDir, *vaultDir)
+		host, port, _ := net.SplitHostPort(*addr)
+		log.Printf("quartzite: listening on http://localhost:%s  (store=%s vault=%s)", port, *storeDir, *vaultDir)
+		if ip := net.ParseIP(host); host != "localhost" && !ip.IsLoopback() {
+			log.Print("quartzite: other devices on this network can open it too, without a password")
+		}
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("quartzite: %v", err)
 		}
@@ -91,6 +104,17 @@ func main() {
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Printf("quartzite: forced shutdown: %v", err)
 	}
+}
+
+// list splits a comma-separated flag, ignoring blanks.
+func list(v string) []string {
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // envOr reads an environment variable, falling back to def when unset or
