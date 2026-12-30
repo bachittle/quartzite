@@ -5,14 +5,16 @@ see [api.md](api.md). For rules when changing the code, see
 [AGENTS.md](../AGENTS.md).
 
 Go standard library only. `go.mod` has no `require` block. Requires Go 1.26+
-to build. One binary; move the folder anywhere and it still runs.
+to build. One binary with the web page and the starter documents inside it
+(`assets.go`), so it runs from anywhere. Run from a clone, it uses the clone's
+`web/` and `seed-store/` instead, and an edit to the page shows on reload.
 
 ## The two corpora
 
 | corpus | flag / env | access |
 |---|---|---|
 | vault | `-vault` / `QUARTZITE_VAULT` — optional | **read-only**, indexed for links and search |
-| store | `-store` / `QUARTZITE_STORE` — default `./store` | read-write, everything agents create |
+| store | `-store` / `QUARTZITE_STORE` — default `~/quartzite-store`, or `./store` in a clone | read-write, everything agents create |
 
 Both corpora are external folders Quartzite opens; neither lives in this repo.
 "Vault" is just the conventional name for notes you already have — any folder
@@ -25,13 +27,13 @@ works from minute one. No vault is a valid configuration: the server runs with
 the store alone.
 
 ```
-./quartzite -addr 127.0.0.1:5003 -store ~/quartzite-store -vault ~/notes
-QUARTZITE_STORE=~/quartzite-store ./quartzite    # env vars work too; flags win
+quartzite -addr 127.0.0.1:5003 -store ~/quartzite-store -vault ~/notes
+QUARTZITE_STORE=~/quartzite-store quartzite    # env vars work too; flags win
 ```
 
-Other flags: `-addr` / `QUARTZITE_ADDR` (default `127.0.0.1:5003`), `-web` (the shell's
-static files, default `./web`), `-watch` (rescan interval, default `3s`; `0`
-disables).
+Other flags: `-addr` / `QUARTZITE_ADDR` (default `127.0.0.1:5003`), `-web` (serve the
+shell from this folder instead), `-watch` (rescan interval, default `3s`; `0`
+disables), `-version`.
 
 ### The vault is read-only
 
@@ -99,8 +101,12 @@ extension in the path) show up in the shell's Daily view at `#/daily`.
 
 ## Indexing
 
-A full rescan on a 3s timer plus after every write — ~170ms for 780
-documents, which is cheaper than the dependency a file watcher would cost.
+A rescan every 3s, which is cheaper than the dependency a file watcher would
+cost: it lists every file but reads only those whose size or time changed
+(`internal/doccache`). A write rescans the store and rebuilds the link graph,
+and leaves the vault alone, so it takes about 4 ms with 10,000 notes. With
+`-watch 0`, changes in the vault wait for `POST /api/reindex`.
+
 Search ranks title > tag > path > body.
 
 ## Layout
@@ -111,11 +117,14 @@ internal/model/      Doc, Kind, Source, Stats
 internal/store/      read-write corpus; bundles, IDs, create/update/rename
 internal/vault/      read-only index of existing notes
 internal/graph/      wikilink extraction, resolution, backlinks
+internal/doccache/   what was read from each file, so rescans can skip it
 internal/parse/      frontmatter, excerpts, code stripping
 internal/metrics/    self-observability for the dashboard
 internal/api/        HTTP surface, SSE hub, cross-corpus service
+assets.go            builds web/ and seed-store/ into the binary
 web/                 dashboard and reader shell
 seed-store/          what a brand-new store is seeded with (viewers, Welcome)
+scripts/             building and testing a release; install.sh is at the root
 seed.sh              bulk-import a folder of HTML cards into a store
 docs/                these docs and the README images
 ```

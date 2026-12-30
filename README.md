@@ -36,21 +36,47 @@ Keep the two apart: don't point the store and the vault at the same folder,
 and don't put a link inside the store that leads into your vault. The details
 are in [docs/architecture.md](docs/architecture.md#the-vault-is-read-only).
 
-## Get started with Claude Code
+## Get started
 
-Quartzite is a small Go program you build from source. The easiest way is to
-let your agent do it. Paste this into Claude Code:
+On a Mac or Linux, this installs Quartzite, and updates it when you run it again:
 
-> Clone https://github.com/bachittle/quartzite, build it, and run it with my
-> Obsidian vault at `~/path/to/vault` as the read-only vault.
+```
+curl -fsSL https://github.com/bachittle/quartzite/releases/latest/download/install.sh | sh
+```
 
-Then open <http://localhost:5003>. The repo's [AGENTS.md](AGENTS.md) tells your
-agent how to build and run it.
+Start it with your notes, then open <http://localhost:5003>:
+
+```
+quartzite -vault ~/path/to/vault
+```
+
+Leave out `-vault` to run it without any notes of your own. What you and your
+agent write goes in `~/quartzite-store`, with a Welcome document to start from.
+Port taken? Add `-addr 127.0.0.1:5004`.
+
+### Or let Claude Code do it
+
+Paste this into Claude Code:
+
+> Install Quartzite from https://github.com/bachittle/quartzite, following
+> "Setting it up for someone" in its AGENTS.md, and run it with my Obsidian
+> vault at `~/path/to/vault` as the read-only vault.
 
 <details>
-<summary>Or by hand</summary>
+<summary>Download it by hand, or build it from source</summary>
 
-You need [Go](https://go.dev/dl/) 1.26 or newer (`brew install go` on a Mac).
+**By hand:** the [latest release](https://github.com/bachittle/quartzite/releases/latest)
+has a download for each kind of Mac and Linux computer. It holds one program,
+and that is the whole install. macOS stops programs that came through a browser
+and are not signed by Apple; this lets it run:
+
+```
+xattr -d com.apple.quarantine ./quartzite
+```
+
+**From source:** you need [Go](https://go.dev/dl/) 1.26 or newer (`brew install
+go` on a Mac). It compiles for Windows this way too, but nobody has tried
+running it there yet.
 
 ```
 git clone https://github.com/bachittle/quartzite
@@ -59,9 +85,7 @@ go build -o quartzite ./cmd/quartzite
 ./quartzite -vault ~/path/to/vault
 ```
 
-Without `-vault`, it runs with the store alone. The store is created at
-`./store` on first run, with a Welcome document to start from. Port taken?
-Add `-addr :5004`.
+Run from a clone, it keeps its store in the clone, at `./store`.
 
 </details>
 
@@ -86,6 +110,7 @@ writing in Obsidian; Quartzite picks up your changes within a few seconds.
   links and viewers work, and where the code lives.
 - [docs/api.md](docs/api.md): every endpoint, with examples, and the protocol
   documents use to talk to the app.
+- [CHANGELOG.md](CHANGELOG.md): what is new in each release.
 - [AGENTS.md](AGENTS.md): rules for agents (and people) changing the code.
 
 ## License
