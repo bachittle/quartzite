@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/bachittle/quartzite/internal/doccache"
 	"github.com/bachittle/quartzite/internal/graph"
 	"github.com/bachittle/quartzite/internal/model"
 	"github.com/bachittle/quartzite/internal/parse"
@@ -50,6 +51,7 @@ type Store struct {
 	docs  []*model.Doc
 	byID  map[string]*model.Doc
 	ids   map[string]string // relative path -> stable ID
+	seen  doccache.Cache    // single files as last read; bundles are always read
 	dirty bool
 }
 
@@ -120,6 +122,7 @@ func (s *Store) Scan() error {
 
 	var docs []*model.Doc
 	live := map[string]bool{}
+	seen := doccache.Cache{}
 
 	var walk func(dir, rel string) error
 	walk = func(dir, rel string) error {
@@ -169,10 +172,17 @@ func (s *Store) Scan() error {
 					continue
 				}
 			}
-			if d := s.fileDoc(childAbs, childRel, fi); d != nil {
-				docs = append(docs, d)
-				live[childRel] = true
+			d, ok := s.seen.Get(childRel, fi)
+			if ok {
+				d.ID = s.idFor(childRel)
+				seen.Keep(childRel, s.seen)
+			} else {
+				now := time.Now()
+				d = s.fileDoc(childAbs, childRel, fi)
+				seen.Put(childRel, fi, now, d)
 			}
+			docs = append(docs, d)
+			live[childRel] = true
 		}
 		return nil
 	}
@@ -192,6 +202,7 @@ func (s *Store) Scan() error {
 
 	sort.Slice(docs, func(i, j int) bool { return docs[i].Path < docs[j].Path })
 	s.docs = docs
+	s.seen = seen
 	s.byID = make(map[string]*model.Doc, len(docs))
 	for _, d := range docs {
 		s.byID[d.ID] = d

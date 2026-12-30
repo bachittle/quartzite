@@ -269,7 +269,7 @@ func (s *Service) handleCreateDoc(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.Reindex()
+	s.Refresh()
 	nd, _ := s.Doc(d.ID)
 	if nd == nil {
 		nd = d
@@ -297,7 +297,7 @@ func (s *Service) handleUpdateDoc(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, err.Error())
 		return
 	}
-	s.Reindex()
+	s.Refresh()
 	nd, _ := s.Doc(d.ID)
 	if nd == nil {
 		nd = d
@@ -373,7 +373,7 @@ func (s *Service) handlePatchDoc(w http.ResponseWriter, r *http.Request) {
 		resp["linksRewritten"] = s.Store.RewriteLinks(oldTitle, *body.Title)
 	}
 
-	s.Reindex()
+	s.Refresh()
 	nd, _ := s.Doc(id)
 	if nd == nil {
 		nd = cur
@@ -441,7 +441,7 @@ func (s *Service) handleDeleteDoc(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	s.Reindex()
+	s.Refresh()
 	s.Hub.Publish(Event{Type: "doc:deleted", Data: map[string]string{"id": id, "title": d.Title}})
 	writeJSON(w, 200, map[string]string{"deleted": id})
 }
