@@ -1,7 +1,8 @@
 // Command quartzite serves the Quartzite knowledge base.
 //
-// One binary, no dependencies. Paths are resolved relative to the executable's
-// project root by default, so moving the folder does not break the install.
+// One binary, no dependencies: the web page and the starter documents are built
+// in. Run from a clone of the repo, it uses the clone's own web/, seed-store/
+// and store/ instead, so changes to the page show on reload.
 package main
 
 import (
@@ -16,33 +17,56 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/bachittle/quartzite"
 	"github.com/bachittle/quartzite/internal/api"
 	"github.com/bachittle/quartzite/internal/metrics"
 	"github.com/bachittle/quartzite/internal/store"
 )
 
+// version is set when a release is built (see scripts/build-release.sh).
+var version = ""
+
 func main() {
-	root := defaultRoot()
+	root := cloneRoot()
 
 	addr := flag.String("addr", envOr("QUARTZITE_ADDR", "127.0.0.1:5003"),
 		"listen address; :5003 also lets other devices on your network in, and there is no password")
-	storeDir := flag.String("store", envOr("QUARTZITE_STORE", filepath.Join(root, "store")),
+	storeDir := flag.String("store", envOr("QUARTZITE_STORE", defaultStore(root)),
 		"read-write document store; created and seeded if it does not exist yet")
 	vaultDir := flag.String("vault", envOr("QUARTZITE_VAULT", ""),
 		"read-only folder of existing notes (indexed, never written); empty runs store-only")
-	webDir := flag.String("web", filepath.Join(root, "web"), "static frontend directory")
+	webDir := flag.String("web", "", "folder to serve the web page from, instead of the one built in")
 	watch := flag.Duration("watch", 3*time.Second, "rescan interval; 0 disables")
 	allowHost := flag.String("allow-host", envOr("QUARTZITE_ALLOW_HOST", ""),
 		"comma-separated domain names Quartzite answers to, such as notes.example.com; addresses and local names always work")
 	trust := flag.String("trust", envOr("QUARTZITE_TRUST", ""),
 		"comma-separated store paths of documents that may use the API and microphone when opened raw")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 
-	if err := seedIfNew(*storeDir, filepath.Join(root, "seed-store")); err != nil {
+	if *showVersion {
+		fmt.Printf("quartzite %s (%s/%s)\n", versionString(), runtime.GOOS, runtime.GOARCH)
+		return
+	}
+	if *storeDir == "" {
+		log.Fatal("quartzite: no home folder to keep the store in; name one with -store")
+	}
+
+	web, seed := quartzite.Web(), quartzite.SeedStore()
+	if root != "" {
+		web, seed = os.DirFS(filepath.Join(root, "web")), os.DirFS(filepath.Join(root, "seed-store"))
+	}
+	if *webDir != "" {
+		web = os.DirFS(*webDir)
+	}
+
+	if err := seedIfNew(*storeDir, seed); err != nil {
 		log.Fatalf("quartzite: cannot seed store at %s: %v", *storeDir, err)
 	}
 
@@ -57,6 +81,7 @@ func main() {
 		log.Fatalf("quartzite: initial index failed: %v", err)
 	}
 
+	svc.Version = versionString()
 	svc.Access = api.Access{Hosts: list(*allowHost), Trusted: list(*trust)}
 
 	stats := svc.Stats()
@@ -75,7 +100,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:              *addr,
-		Handler:           svc.Routes(*webDir),
+		Handler:           svc.Routes(web),
 		ReadHeaderTimeout: 10 * time.Second,
 		// No write timeout: SSE connections are intentionally long-lived.
 		IdleTimeout: 120 * time.Second,
@@ -126,11 +151,11 @@ func envOr(key, def string) string {
 	return def
 }
 
-// seedIfNew copies the repo's seed-store into a store that does not exist yet
+// seedIfNew copies the starter documents into a store that does not exist yet
 // (or exists but holds no documents), so opening a brand-new store still gives
 // you a working app. Viewers are documents, so an unseeded empty store would
 // render nothing but markdown.
-func seedIfNew(dst, seed string) error {
+func seedIfNew(dst string, seed fs.FS) error {
 	if entries, err := os.ReadDir(dst); err == nil {
 		for _, e := range entries {
 			if e.Name() != ".quartzite" && e.Name() != ".DS_Store" {
@@ -140,34 +165,52 @@ func seedIfNew(dst, seed string) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if _, err := os.Stat(seed); errors.Is(err, fs.ErrNotExist) {
-		return nil // no seed shipped alongside the binary; open the store bare
-	}
-	if err := os.CopyFS(dst, os.DirFS(seed)); err != nil {
+	if err := os.CopyFS(dst, seed); err != nil {
 		return err
 	}
-	log.Printf("quartzite: new store at %s seeded from %s", dst, seed)
+	log.Printf("quartzite: new store at %s, with a Welcome document to start from", dst)
 	return nil
 }
 
-// defaultRoot finds the project root so the binary works whether it is run
-// from the project directory or invoked by absolute path from elsewhere.
-func defaultRoot() string {
-	if exe, err := os.Executable(); err == nil {
-		dir := filepath.Dir(exe)
-		for i := 0; i < 4; i++ {
-			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-				return dir
-			}
-			parent := filepath.Dir(dir)
-			if parent == dir {
-				break
-			}
-			dir = parent
+// cloneRoot finds the clone of this repo that the binary was built in, or
+// returns "" for a binary that was downloaded or moved out of one.
+func cloneRoot() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	dir := filepath.Dir(exe)
+	for range 4 {
+		mod, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		if err == nil && strings.HasPrefix(string(mod), "module github.com/bachittle/quartzite\n") {
+			return dir
 		}
+		dir = filepath.Dir(dir)
 	}
-	if wd, err := os.Getwd(); err == nil {
-		return wd
+	return ""
+}
+
+// defaultStore is store/ in a clone, and otherwise a folder in the home folder
+// that is easy to find and does not depend on where the program was started.
+func defaultStore(root string) string {
+	if root != "" {
+		return filepath.Join(root, "store")
 	}
-	return "."
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, "quartzite-store")
+}
+
+// versionString is the release this binary came from. "go install" records the
+// version by itself; a build from a clone is "dev".
+func versionString() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && cloneRoot() == "" && strings.HasPrefix(bi.Main.Version, "v") {
+		return bi.Main.Version
+	}
+	return "dev"
 }

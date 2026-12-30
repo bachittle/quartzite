@@ -44,7 +44,7 @@ func TestPins(t *testing.T) {
 	call := func(method, path, body string, want int) []byte {
 		t.Helper()
 		w := httptest.NewRecorder()
-		svc.Routes(t.TempDir()).ServeHTTP(w, httptest.NewRequest(method, "http://localhost:5003"+path, strings.NewReader(body)))
+		svc.Routes(os.DirFS(t.TempDir())).ServeHTTP(w, httptest.NewRequest(method, "http://localhost:5003"+path, strings.NewReader(body)))
 		if w.Code != want {
 			t.Fatalf("%s %s = %d, want %d: %s", method, path, w.Code, want, w.Body)
 		}

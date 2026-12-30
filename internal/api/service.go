@@ -21,6 +21,7 @@ type Service struct {
 	Metrics *metrics.Collector
 	Hub     *Hub
 	Access  Access // set before Routes
+	Version string // set before Routes
 
 	vaultRoot string
 

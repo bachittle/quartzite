@@ -30,7 +30,7 @@ func TestGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.Access = Access{Hosts: []string{"notes.example.com", ".home.example.org"}, Trusted: []string{"trusted.html"}}
-	app := svc.Routes(t.TempDir())
+	app := svc.Routes(os.DirFS(t.TempDir()))
 	var logged bytes.Buffer
 	log.SetOutput(&logged)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
