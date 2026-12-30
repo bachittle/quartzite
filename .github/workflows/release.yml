@@ -1,0 +1,33 @@
+# Pushing a tag such as v0.1.0 makes the release. See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+      - run: scripts/build-release.sh "$TAG"
+      - run: scripts/test-release.sh "$TAG"
+      - run: scripts/release-notes.sh "$TAG" > notes.md
+      # A draft made by hand is filled in and published; otherwise a new one is.
+      - run: |
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "Quartzite $TAG" --notes-file notes.md
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --latest
