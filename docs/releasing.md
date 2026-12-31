@@ -14,6 +14,10 @@ one to check it, and publishes the page.
    scripts/release-notes.sh v0.1.0
    ```
 
+   The Windows download is built and tried on GitHub, for every pull request:
+   `scripts/build-windows.ps1` and `scripts/test-windows.ps1`. The run keeps the
+   zip and pictures of the app as an artifact.
+
 3. Merge that to `main` through a pull request, and wait for CI to pass.
 4. Tag `main` and push the tag:
 
@@ -39,8 +43,10 @@ already have the old download under that name.
 | `quartzite_darwin_amd64.tar.gz` | Mac with Intel |
 | `quartzite_linux_amd64.tar.gz` | Linux on Intel or AMD |
 | `quartzite_linux_arm64.tar.gz` | Linux on ARM |
-| `checksums.txt` | SHA-256 of each archive; `install.sh` checks it |
-| `install.sh` | the script behind the one-line install |
+| `quartzite_windows_amd64.zip` | Windows: the app and the program |
+| `checksums.txt` | SHA-256 of each archive; the install scripts check it |
+| `install.sh`, `install.ps1` | the scripts behind the one-line installs |
 
-They are not signed by Apple. The install command is not affected, because macOS
-only stops programs that a browser downloaded. The README has the way around it.
+They are not signed by Apple or Microsoft. The install commands are not affected,
+because macOS and Windows only stop programs that a browser downloaded. The
+README has the way around it.

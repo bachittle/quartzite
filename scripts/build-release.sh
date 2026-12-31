@@ -4,6 +4,8 @@
 #   scripts/build-release.sh v0.1.0
 #
 # The names carry no version, so releases/latest/download/<name> always works.
+# The Windows one is made on Windows (scripts/build-windows.ps1); the release
+# workflow puts it in windows-dist/ and it is added here.
 set -eu
 
 version=${1:-}
@@ -28,7 +30,10 @@ for target in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
   rm -r "dist/$name"
 done
 
-cp install.sh dist/
+cp install.sh install.ps1 dist/
+[ ! -d windows-dist ] || cp windows-dist/*.zip dist/
 cd dist
-if command -v sha256sum >/dev/null; then sha256sum *.tar.gz; else shasum -a 256 *.tar.gz; fi > checksums.txt
+set -- *.tar.gz
+[ ! -f quartzite_windows_amd64.zip ] || set -- "$@" quartzite_windows_amd64.zip
+if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi > checksums.txt
 ls -l

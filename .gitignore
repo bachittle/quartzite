@@ -12,3 +12,5 @@ misc
 
 # Built by scripts/build-release.sh
 /dist/
+windows-dist/
+pictures/

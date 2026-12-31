@@ -38,7 +38,17 @@ are in [docs/architecture.md](docs/architecture.md#the-vault-is-read-only).
 
 ## Get started
 
-On a Mac or Linux, this installs Quartzite, and updates it when you run it again:
+**Windows.** Paste this into PowerShell. It installs the app, and updates it when
+you run it again:
+
+```
+irm https://github.com/bachittle/quartzite/releases/latest/download/install.ps1 | iex
+```
+
+Then open Quartzite from the Start menu, and pick your notes with **Notes
+folder…** at the top right. It runs for as long as its window is open.
+
+**Mac and Linux.** The same with this, in a terminal:
 
 ```
 curl -fsSL https://github.com/bachittle/quartzite/releases/latest/download/install.sh | sh
@@ -66,8 +76,11 @@ Paste this into Claude Code:
 <summary>Download it by hand, or build it from source</summary>
 
 **By hand:** the [latest release](https://github.com/bachittle/quartzite/releases/latest)
-has a download for each kind of Mac and Linux computer. It holds one program,
-and that is the whole install. macOS stops programs that came through a browser
+has a download for Windows and for each kind of Mac and Linux computer. On
+Windows, unpack the zip and open `Quartzite.exe`. It is not signed, so Windows
+asks first: choose *More info*, then *Run anyway*.
+
+The others hold one program, and that is the whole install. macOS stops programs that came through a browser
 and are not signed by Apple; this lets it run:
 
 ```
@@ -75,8 +88,7 @@ xattr -d com.apple.quarantine ./quartzite
 ```
 
 **From source:** you need [Go](https://go.dev/dl/) 1.26 or newer (`brew install
-go` on a Mac). It compiles for Windows this way too, but nobody has tried
-running it there yet.
+go` on a Mac). On Windows this makes the program without the app around it.
 
 ```
 git clone https://github.com/bachittle/quartzite

@@ -9,7 +9,29 @@ permissions:
   contents: write
 
 jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build the download
+        shell: powershell # the one every Windows has
+        run: scripts/build-windows.ps1 $env:GITHUB_REF_NAME
+      - name: Install it and run it
+        shell: powershell # the one every Windows has
+        run: scripts/test-windows.ps1 $env:GITHUB_REF_NAME
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/quartzite_windows_amd64.zip
+
   release:
+    needs: windows
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -22,6 +44,10 @@ jobs:
           cache-dependency-path: go.mod
       - run: go vet ./...
       - run: go test -race ./...
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: windows-dist
       - run: scripts/build-release.sh "$TAG"
       - run: scripts/test-release.sh "$TAG"
       - run: scripts/release-notes.sh "$TAG" > notes.md

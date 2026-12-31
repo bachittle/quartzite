@@ -2,13 +2,21 @@
 
 Newest first. Each entry is also the text of its release page.
 
-## v0.1.0 (2026-12-30)
+## v0.1.0 (2026-12-31)
 
 The first release. Quartzite is a knowledge base you share with your AI agent:
 your Obsidian notes, which it only ever reads, plus a folder your agent writes
 into, joined in one search and one web of links.
 
-**Install it, or update it later (macOS and Linux):**
+**Install it, or update it later.** On Windows, in PowerShell:
+
+```
+irm https://github.com/bachittle/quartzite/releases/latest/download/install.ps1 | iex
+```
+
+Then open Quartzite from the Start menu and pick your notes folder.
+
+On a Mac or Linux, in a terminal:
 
 ```
 curl -fsSL https://github.com/bachittle/quartzite/releases/latest/download/install.sh | sh
@@ -43,6 +51,9 @@ Or ask Claude Code to do it. The message to paste is in the
 
 **Not there yet**
 
-- No download for Windows. It compiles from source, but is untried there.
+- Nothing is signed by Apple or Microsoft yet. The install commands are not
+  affected; a download from this page asks once before it opens.
+- The app with a window is only for Windows. On a Mac, Quartzite runs in a
+  terminal and shows in your browser.
 - No password, so think before opening it to your network with `-addr`.
 - No graph view and no editing in the browser.

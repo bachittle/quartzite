@@ -40,8 +40,12 @@ store.
   `curl -fsSL https://github.com/bachittle/quartzite/releases/latest/download/install.sh | sh`.
   It puts one program in `~/.local/bin` and says how to start it. No clone and
   no Go needed. To change the code, clone and build instead:
-  `go build -o quartzite ./cmd/quartzite` (Go 1.26+). That is also the only way
-  on Windows, where it is untried.
+  `go build -o quartzite ./cmd/quartzite` (Go 1.26+).
+- On Windows, in PowerShell:
+  `irm https://github.com/bachittle/quartzite/releases/latest/download/install.ps1 | iex`.
+  It puts an app in `%LOCALAPPDATA%\Programs\Quartzite` and `quartzite` on the
+  PATH of new terminals. The person opens the app and picks their notes in it;
+  the same store, address and API are used either way.
 - Run: `quartzite -vault <their notes folder>`, in the background, so it stays
   up when you finish. The store defaults to `~/quartzite-store` (in a clone:
   `./store`); ask before choosing somewhere else.
@@ -63,6 +67,8 @@ store.
   file for writing; keep it that way.
 - Commit messages: `Area: what changed` (e.g. `Shell: …`, `Docs: …`,
   `Seed store: …`), with a body that explains why.
+- The Windows app is `windows/`: a WebView2 window around the program, in C# 5, so
+  that the compiler in every Windows can build it. CI installs and opens it.
 - Releases: `docs/releasing.md`. A change people will notice gets a line in
   `CHANGELOG.md`.
 - Layout and internals: `docs/architecture.md`. API and viewer protocol:

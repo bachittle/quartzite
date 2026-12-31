@@ -27,3 +27,27 @@ jobs:
         run: scripts/build-release.sh v0.0.0-ci
       - name: Install one and run it
         run: scripts/test-release.sh v0.0.0-ci
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - name: Build the download
+        shell: powershell # the one every Windows has
+        run: scripts/build-windows.ps1 v0.0.0-ci
+      - name: Install it and run it
+        shell: powershell # the one every Windows has
+        run: scripts/test-windows.ps1 v0.0.0-ci
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows
+          path: |
+            dist/
+            pictures/
