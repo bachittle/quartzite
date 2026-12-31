@@ -20,7 +20,7 @@ listens on `localhost:5003` by default. For how the pieces fit together, see
 | `PUT` | `/api/pins` | `{ids}` — reorders the pins; never adds or removes one |
 | `GET` | `/api/search?q=` | title > tag > path > body ranking |
 | `GET` | `/api/stats`, `/api/metrics`, `/api/viewers` | dashboard data |
-| `GET` | `/api/health` | `{status, docs, time}` — is the server up |
+| `GET` | `/api/health` | `{status, version, docs, time}` — is the server up, and which release |
 | `POST` | `/api/reindex` | force a rescan |
 | `GET` | `/api/events` | SSE: `doc:created`, `doc:updated`, `doc:renamed`, `doc:deleted`, `doc:archived`, `doc:unarchived`, `pins`, `index` |
 | `GET` | `/d/{id}/...` | serve a document and its assets |

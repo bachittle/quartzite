@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"path"
 	"sort"
@@ -19,7 +20,7 @@ import (
 
 // Routes builds the complete HTTP surface. Go's pattern-matching mux covers
 // everything here, so there is no router dependency.
-func (s *Service) Routes(webDir string) http.Handler {
+func (s *Service) Routes(web fs.FS) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /api/health", s.handleHealth)
@@ -50,7 +51,7 @@ func (s *Service) Routes(webDir string) http.Handler {
 	// Registered without a method constraint on purpose. "GET /" would restrict
 	// methods while "/api/" restricts path, and Go's mux refuses that pair as
 	// ambiguous — neither pattern dominates the other.
-	mux.Handle("/", shellOnly(http.FileServer(http.Dir(webDir))))
+	mux.Handle("/", shellOnly(http.FileServerFS(web)))
 
 	return s.Metrics.Middleware(noCache(s.guard(mux)))
 }
@@ -82,15 +83,17 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 
 func (s *Service) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{
-		"status": "ok",
-		"docs":   s.Stats().Docs,
-		"time":   time.Now().UTC(),
+		"status":  "ok",
+		"version": s.Version,
+		"docs":    s.Stats().Docs,
+		"time":    time.Now().UTC(),
 	})
 }
 
 func (s *Service) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	snap := s.Metrics.Snapshot()
 	writeJSON(w, 200, map[string]any{
+		"version":   s.Version,
 		"process":   snap,
 		"index":     s.Stats(),
 		"listeners": s.Hub.Count(),
@@ -269,7 +272,7 @@ func (s *Service) handleCreateDoc(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	s.Reindex()
+	s.Refresh()
 	nd, _ := s.Doc(d.ID)
 	if nd == nil {
 		nd = d
@@ -297,7 +300,7 @@ func (s *Service) handleUpdateDoc(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, err.Error())
 		return
 	}
-	s.Reindex()
+	s.Refresh()
 	nd, _ := s.Doc(d.ID)
 	if nd == nil {
 		nd = d
@@ -373,7 +376,7 @@ func (s *Service) handlePatchDoc(w http.ResponseWriter, r *http.Request) {
 		resp["linksRewritten"] = s.Store.RewriteLinks(oldTitle, *body.Title)
 	}
 
-	s.Reindex()
+	s.Refresh()
 	nd, _ := s.Doc(id)
 	if nd == nil {
 		nd = cur
@@ -441,7 +444,7 @@ func (s *Service) handleDeleteDoc(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	s.Reindex()
+	s.Refresh()
 	s.Hub.Publish(Event{Type: "doc:deleted", Data: map[string]string{"id": id, "title": d.Title}})
 	writeJSON(w, 200, map[string]string{"deleted": id})
 }

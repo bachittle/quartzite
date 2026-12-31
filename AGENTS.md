@@ -36,10 +36,20 @@ If a person asked you to install and run Quartzite for them (the README's
 quickstart), they want to keep what gets written, so don't use a scratch
 store.
 
-- Build: `go build -o quartzite ./cmd/quartzite`. If `go` is missing, install
-  Go 1.26+ first (`brew install go` on macOS).
-- Run: `./quartzite -vault <their notes folder>`. The store defaults to
-  `./store` in the clone; ask before choosing somewhere else.
+- Install, or update, on macOS and Linux:
+  `curl -fsSL https://github.com/bachittle/quartzite/releases/latest/download/install.sh | sh`.
+  It puts one program in `~/.local/bin` and says how to start it. No clone and
+  no Go needed. To change the code, clone and build instead:
+  `go build -o quartzite ./cmd/quartzite` (Go 1.26+).
+- On Windows, in PowerShell:
+  `irm https://github.com/bachittle/quartzite/releases/latest/download/install.ps1 | iex`.
+  It puts an app in `%LOCALAPPDATA%\Programs\Quartzite` and `quartzite` on the
+  PATH of new terminals. The person opens the app and picks their notes in it;
+  the same store, address and API are used either way.
+- Run: `quartzite -vault <their notes folder>`, in the background, so it stays
+  up when you finish. The store defaults to `~/quartzite-store` (in a clone:
+  `./store`); ask before choosing somewhere else.
+- If port 5003 is taken, add `-addr 127.0.0.1:5004`.
 - Never point `-store` at the vault, at a folder inside it, or at a folder
   that contains it.
 - Then tell them to open `http://localhost:5003`. For writing documents, read
@@ -51,11 +61,15 @@ store.
 - Build: `go build -o quartzite ./cmd/quartzite`. Check: `go vet ./...`.
 - Run against a scratch store, never the repo: `./quartzite -store "$(mktemp -d)/store"`.
   The store path must not exist yet if you want it seeded.
-- `go test ./...` covers the store and who may call the API. The shell has no
+- `go test -race ./...` covers the store, the index and who may call the API. The shell has no
   tests: verify it by exercising the running server in a browser.
 - Nothing may write to the vault. There is no code path that opens a vault
   file for writing; keep it that way.
 - Commit messages: `Area: what changed` (e.g. `Shell: …`, `Docs: …`,
   `Seed store: …`), with a body that explains why.
+- The Windows app is `windows/`: a WebView2 window around the program, in C# 5, so
+  that the compiler in every Windows can build it. CI installs and opens it.
+- Releases: `docs/releasing.md`. A change people will notice gets a line in
+  `CHANGELOG.md`.
 - Layout and internals: `docs/architecture.md`. API and viewer protocol:
   `docs/api.md`.

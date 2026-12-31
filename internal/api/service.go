@@ -21,8 +21,13 @@ type Service struct {
 	Metrics *metrics.Collector
 	Hub     *Hub
 	Access  Access // set before Routes
+	Version string // set before Routes
 
 	vaultRoot string
+
+	// indexing lets one rebuild run at a time, so a slow rescan that began
+	// before a write cannot finish after it and hide the new document.
+	indexing sync.Mutex
 
 	mu    sync.RWMutex
 	vidx  *vault.Index
@@ -53,22 +58,42 @@ func NewService(st *store.Store, vaultRoot string, mc *metrics.Collector) (*Serv
 	return s, nil
 }
 
-// Reindex rebuilds both corpora and the link graph.
+// Reindex rescans both corpora and rebuilds the link graph.
 func (s *Service) Reindex() error {
+	s.indexing.Lock()
+	defer s.indexing.Unlock()
 	start := time.Now()
 
 	if err := s.Store.Scan(); err != nil {
 		return err
 	}
-	vidx, err := vault.Scan(s.vaultRoot)
+	vidx, err := vault.Scan(s.vaultRoot, s.vidx)
 	if err != nil {
 		return err
 	}
+	s.rebuild(vidx, start)
+	return nil
+}
 
+// Refresh rebuilds the link graph after a write. The store has rescanned
+// itself by then, and a write never touches the vault, so neither is read
+// again: that keeps a write quick however large the vault is.
+func (s *Service) Refresh() {
+	s.indexing.Lock()
+	defer s.indexing.Unlock()
+	s.rebuild(s.vidx, time.Now())
+}
+
+// rebuild joins the two corpora as last scanned. Caller holds indexing.
+func (s *Service) rebuild(vidx *vault.Index, start time.Time) {
 	storeDocs := s.Store.Docs()
 	all := make([]*model.Doc, 0, len(storeDocs)+len(vidx.Docs))
-	all = append(all, storeDocs...)
-	all = append(all, vidx.Docs...)
+	for _, docs := range [][]*model.Doc{storeDocs, vidx.Docs} {
+		for _, d := range docs {
+			c := *d // flags are set below, and requests may still hold the last set
+			all = append(all, &c)
+		}
+	}
 
 	g := graph.Build(all)
 
@@ -98,7 +123,6 @@ func (s *Service) Reindex() error {
 	s.mu.Lock()
 	s.vidx, s.all, s.byID, s.g, s.stats = vidx, all, byID, g, st
 	s.mu.Unlock()
-	return nil
 }
 
 // Docs returns every indexed document.
@@ -356,8 +380,8 @@ func (s *Service) fingerprint() (int, int64, time.Time) {
 }
 
 // Watch rescans on an interval and publishes an event when anything changed.
-// Polling rather than fsnotify keeps the dependency list empty, and at this
-// corpus size a rescan costs single-digit milliseconds.
+// Polling rather than fsnotify keeps the dependency list empty, and a rescan
+// reads only the files that changed.
 func (s *Service) Watch(interval time.Duration, stop <-chan struct{}) {
 	n, b, t := s.fingerprint()
 	tick := time.NewTicker(interval)

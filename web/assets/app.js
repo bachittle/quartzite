@@ -247,6 +247,7 @@ async function renderSystem() {
         <div class="stat"><span class="stat-value" style="font-size:20px" data-field="backend">–</span></div>
         <div class="stat-sub" data-field="goVersion">–</div>
         <dl style="margin-top:10px">
+          <div class="kv"><dt>version</dt><dd data-field="version">–</dd></div>
           <div class="kv"><dt>dependencies</dt><dd class="good" data-field="deps">–</dd></div>
           <div class="kv"><dt>platform</dt><dd data-field="platform">–</dd></div>
           <div class="kv"><dt>cores</dt><dd data-field="numCpu">–</dd></div>
@@ -328,6 +329,7 @@ async function refreshSystem() {
   if (latencyHistory.length > 60) latencyHistory.shift();
 
   setField('backend', p.backend);
+  setField('version', m.version);
   setField('goVersion', p.goVersion);
   setField('deps', p.deps);
   setField('platform', `${p.os}/${p.arch}`);

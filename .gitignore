@@ -9,3 +9,8 @@
 misc
 
 .DS_Store
+
+# Built by scripts/build-release.sh
+/dist/
+windows-dist/
+pictures/

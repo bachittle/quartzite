@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bachittle/quartzite/internal/doccache"
 	"github.com/bachittle/quartzite/internal/graph"
 	"github.com/bachittle/quartzite/internal/model"
 	"github.com/bachittle/quartzite/internal/parse"
@@ -34,6 +35,8 @@ const maxRead = 512 << 10
 type Index struct {
 	Root string
 	Docs []*model.Doc
+
+	seen doccache.Cache
 }
 
 // ID derives a stable identifier from a vault-relative path. Vault documents
@@ -45,9 +48,14 @@ func ID(rel string) string {
 }
 
 // Scan walks the vault and builds an index. A missing vault is not an error:
-// Quartzite runs fine with the store alone.
-func Scan(root string) (*Index, error) {
-	idx := &Index{Root: root}
+// Quartzite runs fine with the store alone. Files that have not changed since
+// prev are not read again; prev may be nil.
+func Scan(root string, prev *Index) (*Index, error) {
+	idx := &Index{Root: root, seen: doccache.Cache{}}
+	var before doccache.Cache
+	if prev != nil && prev.Root == root {
+		before = prev.seen
+	}
 	if root == "" {
 		return idx, nil
 	}
@@ -83,10 +91,17 @@ func Scan(root string) (*Index, error) {
 		if err != nil {
 			return nil
 		}
-		doc := buildDoc(p, rel, fi)
-		if doc != nil {
-			idx.Docs = append(idx.Docs, doc)
+		doc, ok := before.Get(rel, fi)
+		if ok {
+			idx.seen.Keep(rel, before)
+		} else {
+			now := time.Now()
+			var read bool
+			if doc, read = buildDoc(p, rel, fi); read { // if not, the next scan tries again
+				idx.seen.Put(rel, fi, now, doc)
+			}
 		}
+		idx.Docs = append(idx.Docs, doc)
 		return nil
 	})
 	if err != nil {
@@ -96,16 +111,16 @@ func Scan(root string) (*Index, error) {
 	return idx, nil
 }
 
-func buildDoc(abs, rel string, fi os.FileInfo) *model.Doc {
-	body := ""
+func buildDoc(abs, rel string, fi os.FileInfo) (*model.Doc, bool) {
+	body, read := "", false
 	if fi.Size() <= maxRead {
 		if b, err := os.ReadFile(abs); err == nil {
-			body = string(b)
+			body, read = string(b), true
 		}
 	} else if f, err := os.Open(abs); err == nil {
 		buf := make([]byte, maxRead)
-		n, _ := f.Read(buf)
-		body = string(buf[:n])
+		n, err := f.Read(buf)
+		body, read = string(buf[:n]), err == nil
 		f.Close()
 	}
 
@@ -131,7 +146,7 @@ func buildDoc(abs, rel string, fi os.FileInfo) *model.Doc {
 		Links:    graph.ExtractLinks(scannable),
 		Tags:     dedupe(tags),
 		Excerpt:  parse.Excerpt(content, 220),
-	}
+	}, read
 }
 
 func dedupe(in []string) []string {
