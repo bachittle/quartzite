@@ -96,8 +96,10 @@ func Scan(root string, prev *Index) (*Index, error) {
 			idx.seen.Keep(rel, before)
 		} else {
 			now := time.Now()
-			doc = buildDoc(p, rel, fi)
-			idx.seen.Put(rel, fi, now, doc)
+			var read bool
+			if doc, read = buildDoc(p, rel, fi); read { // if not, the next scan tries again
+				idx.seen.Put(rel, fi, now, doc)
+			}
 		}
 		idx.Docs = append(idx.Docs, doc)
 		return nil
@@ -109,16 +111,16 @@ func Scan(root string, prev *Index) (*Index, error) {
 	return idx, nil
 }
 
-func buildDoc(abs, rel string, fi os.FileInfo) *model.Doc {
-	body := ""
+func buildDoc(abs, rel string, fi os.FileInfo) (*model.Doc, bool) {
+	body, read := "", false
 	if fi.Size() <= maxRead {
 		if b, err := os.ReadFile(abs); err == nil {
-			body = string(b)
+			body, read = string(b), true
 		}
 	} else if f, err := os.Open(abs); err == nil {
 		buf := make([]byte, maxRead)
-		n, _ := f.Read(buf)
-		body = string(buf[:n])
+		n, err := f.Read(buf)
+		body, read = string(buf[:n]), err == nil
 		f.Close()
 	}
 
@@ -144,7 +146,7 @@ func buildDoc(abs, rel string, fi os.FileInfo) *model.Doc {
 		Links:    graph.ExtractLinks(scannable),
 		Tags:     dedupe(tags),
 		Excerpt:  parse.Excerpt(content, 220),
-	}
+	}, read
 }
 
 func dedupe(in []string) []string {

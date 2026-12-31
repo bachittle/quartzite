@@ -85,6 +85,39 @@ func TestRescanNoticesChanges(t *testing.T) {
 	}
 }
 
+// A file that cannot be read for a moment, such as one another program has
+// locked, is read again next time although its size and time stay the same.
+func TestRescanTriesAnUnreadableFileAgain(t *testing.T) {
+	vault := t.TempDir()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := []string{filepath.Join(vault, "mine.md"), filepath.Join(st.Root, "made.md")}
+	for _, n := range notes {
+		put(t, n, "text", time.Hour)
+		os.Chmod(n, 0)
+	}
+	if _, err := os.ReadFile(notes[0]); err == nil {
+		t.Skip("everything can be read here")
+	}
+	svc, err := NewService(st, vault, metrics.New())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range notes {
+		os.Chmod(n, 0o644)
+	}
+	if err := svc.Reindex(); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"mine", "made"} {
+		if got := excerpt(svc, title); got != "text" {
+			t.Errorf("%s is %q after it could be read again", title, got)
+		}
+	}
+}
+
 // Whatever a rescan is doing meanwhile, a document can be found as soon as the
 // call that wrote it returns, linked to the vault note it names. Run it with
 // -race: that is what notices two rebuilds at once.
